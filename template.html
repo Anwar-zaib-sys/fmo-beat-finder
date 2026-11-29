@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0b6b3a">
+<link rel="manifest" href="manifest.json">
+<title>FMO Beat Finder – Gujjar Khan</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f3f5f4;color:#12301f}
+header{background:#0b6b3a;color:#fff;padding:12px 14px;font-weight:700}
+.wrap{padding:12px;max-width:640px;margin:auto}
+select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid #9bb;margin-bottom:10px;background:#fff}
+button{background:#0b6b3a;color:#fff;border:0;font-weight:700}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:10px;box-shadow:0 1px 4px #0002}
+.big{font-size:34px;font-weight:800;color:#0b6b3a}.lbl{font-size:12px;color:#567;text-transform:uppercase}
+.bad{color:#b3261e;font-weight:700}.ok{color:#0b6b3a;font-weight:700}
+canvas{width:100%;height:300px;background:#e8eeea;border-radius:12px;touch-action:none}
+.sm{font-size:13px;color:#567}
+</style></head><body>
+<header>FMO Beat Finder – Tehsil Gujjar Khan</header>
+<div class="wrap">
+<select id="uc"></select>
+<button id="go">📍 Detect my beat</button>
+<div id="res"></div>
+<canvas id="map" width="640" height="600"></canvas>
+<p class="sm" id="acc"></p>
+</div>
+<script>
+const DATA=/*DATA*/null;
+// DATA: {ucs:{name:{sb:[{n,a,r}],lr:[{n,r}],pts:[{n,lr,x,y}]}}} ; r = rings [[ [lon,lat]...]]
+const $=id=>document.getElementById(id);
+const ucSel=$('uc');
+Object.keys(DATA.ucs).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(k=>ucSel.add(new Option(k,k)));
+ucSel.value=localStorage.getItem('uc')||ucSel.options[0].value;
+ucSel.onchange=()=>{localStorage.setItem('uc',ucSel.value);draw(null)};
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function inPoly(x,y,rings){if(!inRing(x,y,rings[0]))return false;for(let i=1;i<rings.length;i++)if(inRing(x,y,rings[i]))return false;return true}
+function find(list,x,y){return list.filter(f=>f.r.some(p=>inPoly(x,y,p)))}
+function distM(x1,y1,x2,y2){const k=111320;return Math.hypot((x1-x2)*k*Math.cos(y1*Math.PI/180),(y1-y2)*k)}
+function ringDist(x,y,r){let m=1e9;for(const p of r)for(const[a,b]of p[0])m=Math.min(m,distM(x,y,a,b));return m}
+let me=null;
+function draw(pos){
+ const u=DATA.ucs[ucSel.value],cv=$('map'),g=cv.getContext('2d');
+ g.clearRect(0,0,cv.width,cv.height);
+ let a=[1e9,1e9,-1e9,-1e9];
+ const all=u.sb.concat(u.lr);
+ all.forEach(f=>f.r.forEach(p=>p[0].forEach(([x,y])=>{a=[Math.min(a[0],x),Math.min(a[1],y),Math.max(a[2],x),Math.max(a[3],y)]})));
+ if(pos)a=[Math.min(a[0],pos[0]),Math.min(a[1],pos[1]),Math.max(a[2],pos[0]),Math.max(a[3],pos[1])];
+ const W=cv.width,H=cv.height,cl=Math.cos(a[1]*Math.PI/180),sx=(a[2]-a[0])*cl||1e-6,sy=(a[3]-a[1])||1e-6;
+ const s=Math.min((W-40)/sx,(H-40)/sy);
+ const P=(x,y)=>[20+(x-a[0])*cl*s,H-20-(y-a[1])*s];
+ const hit=pos?find(u.sb,pos[0],pos[1]):[];
+ u.sb.forEach(f=>{const on=hit.includes(f);f.r.forEach(p=>{g.beginPath();p.forEach(ring=>{ring.forEach(([x,y],i)=>{const[X,Y]=P(x,y);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath()});g.fillStyle=on?'#ffb30088':'#2e9e5f33';g.fill('evenodd');g.strokeStyle=on?'#e65100':'#0b6b3a';g.lineWidth=on?3:1;g.stroke()});
+  const c=f.r[0][0][0];let sxx=0,syy=0;c.forEach(([x,y])=>{sxx+=x;syy+=y});const[X,Y]=P(sxx/c.length,syy/c.length);g.fillStyle='#000';g.font='bold 16px sans-serif';g.textAlign='center';g.fillText(f.n,X,Y)});
+ u.lr.forEach(f=>f.r.forEach(p=>{g.beginPath();p[0].forEach(([x,y],i)=>{const[X,Y]=P(x,y);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.strokeStyle='#1565c0';g.setLineDash([6,4]);g.lineWidth=1.5;g.stroke();g.setLineDash([])}));
+ if(pos){const[X,Y]=P(pos[0],pos[1]);g.beginPath();g.arc(X,Y,9,0,7);g.fillStyle='#d32f2f';g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke()}
+}
+function show(pos,acc){
+ const u=DATA.ucs[ucSel.value],[x,y]=pos;
+ const sb=find(u.sb,x,y),lr=find(u.lr,x,y);
+ let h='';
+ if(sb.length||lr.length){
+  h+=`<div class="card ok">✔ You are inside ${ucSel.value}</div>`;
+  h+=`<div class="card"><div class="lbl">Sanitation beat</div><div class="big">${sb.map(f=>f.n).join(' / ')||'—'}</div>${sb.map(f=>f.a?`<div class="sm">Assigned: ${f.a}</div>`:'').join('')}</div>`;
+  h+=`<div class="card"><div class="lbl">Loader rickshaw beat</div><div class="big">${lr.map(f=>f.n).join(' / ')||'—'}</div></div>`;
+ }else{
+  // outside: check other UCs
+  let found=null;for(const k in DATA.ucs){const o=DATA.ucs[k];const s=find(o.sb,x,y);if(s.length){found=[k,s,find(o.lr,x,y)];break}}
+  if(found)h+=`<div class="card bad">✘ You are NOT in ${ucSel.value}.<br>You are in <b>${found[0]}</b> – Beat <b>${found[1].map(f=>f.n).join('/')}</b>${found[2].length?' – LR '+found[2].map(f=>f.n).join('/'):''}</div>`;
+  else{let best=null,bd=1e9;u.sb.forEach(f=>{const d=ringDist(x,y,f.r);if(d<bd){bd=d;best=f}});
+   h+=`<div class="card bad">Outside all beat boundaries.${best?`<br>Nearest in ${ucSel.value}: <b>${best.n}</b> (~${Math.round(bd)} m)`:''}</div>`}
+ }
+ const pt=u.pts.map(p=>({p,d:distM(x,y,p.x,p.y)})).sort((a,b)=>a.d-b.d)[0];
+ if(pt)h+=`<div class="card"><div class="lbl">Nearest attendance point</div><b>${pt.p.n}</b> (LR ${pt.p.lr||'-'}) – ${Math.round(pt.d)} m</div>`;
+ $('res').innerHTML=h;
+ $('acc').textContent=`GPS accuracy ±${Math.round(acc)} m · ${y.toFixed(6)}, ${x.toFixed(6)}`;
+ draw(pos);
+}
+let wid=null;
+$('go').onclick=()=>{
+ if(!navigator.geolocation){$('res').innerHTML='<div class="card bad">GPS not supported</div>';return}
+ $('res').innerHTML='<div class="card">Getting GPS…</div>';
+ if(wid!=null)navigator.geolocation.clearWatch(wid);
+ wid=navigator.geolocation.watchPosition(p=>show([p.coords.longitude,p.coords.latitude],p.coords.accuracy),
+  e=>$('res').innerHTML='<div class="card bad">Location error: '+e.message+'<br>Turn on GPS and allow location for this page.</div>',
+  {enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+};
+draw(null);
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
