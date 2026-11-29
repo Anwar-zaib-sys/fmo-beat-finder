@@ -27,7 +27,12 @@ for f in gj['features']:
     item = {'n': p['beat_name'], 'a': a, 'r': rings(g)}
     u['sb' if L == 'sanitation_beat' else 'lr'].append(item)
 
-out = open(os.path.join(here, 'template.html'), encoding='utf8').read().replace(
-    '/*DATA*/null', json.dumps({'ucs': ucs}, separators=(',', ':')))
+def rd(n):
+    return open(os.path.join(here, n), encoding='utf8').read()
+
+out = rd('template.html')
+out = out.replace('/*LEAFLET_CSS*/', rd('leaflet.css'))
+out = out.replace('/*LEAFLET_JS*/', rd('leaflet.js').replace('</script>', '<\\/script>'))
+out = out.replace('/*DATA*/null', json.dumps({'ucs': ucs}, separators=(',', ':')))
 open(os.path.join(here, 'index.html'), 'w', encoding='utf8').write(out)
 print(len(ucs), 'UCs;', round(len(out) / 1024), 'KB')

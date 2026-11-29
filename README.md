@@ -33,7 +33,8 @@ A phone app that tells you **which beat you are standing in**. Pick your Union C
 | **Sanitation beat** | Your beat number (e.g. B4) and the assigned worker |
 | **Loader rickshaw beat** | The LR route covering this spot |
 | **Nearest attendance point** | Closest attendance point and its distance |
-| Map | Beats of your UC. **Orange** = your beat, **red dot** = you, blue dashed = LR beats |
+| Map | Full map of your UC with every beat boundary and label. **Orange** = your beat, **red dot** = you (blue circle = GPS accuracy), blue dashed = LR beats, purple dots = attendance points. Tap any beat for its name and worker |
+| Map buttons | **Street** / **Satellite** / **Outline** (no internet) change the background. **Full UC** shows the whole UC. **Me** zooms to you |
 | GPS accuracy | ± metres. Smaller is better |
 
 ### If you see a warning
