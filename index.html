@@ -685,7 +685,7 @@ html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
 button{touch-action:manipulation;transition:transform .08s}button:active{transform:scale(.97)}
 header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-inset-top))}
 .wrap{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-.card{animation:fi .25s ease}@keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#res.fresh .card{animation:fi .25s ease}@keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .card.auto{background:#e6f4ec;border:1px solid #0b6b3a}.card.auto.warn{background:#fff4e0;border-color:#e65100}
 .spin{display:inline-block;width:14px;height:14px;border:3px solid #0b6b3a55;border-top-color:#0b6b3a;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -802,12 +802,24 @@ $('bUC').onclick=fitUC;
 $('bMe').onclick=()=>{if(mePos)map.setView([mePos[1],mePos[0]],Math.max(map.getZoom(),17));else $('go').click()};
 
 function drawMe(pos,acc,hit){
- meGroup.clearLayers();hiGroup.clearLayers();
- hit.forEach(f=>L.polygon(f.r.map(ll),{color:'#e65100',weight:4,fillColor:'#ffb300',fillOpacity:.45,interactive:false}).addTo(hiGroup));
- L.circle([pos[1],pos[0]],{radius:acc,color:'#1976d2',weight:1,fillColor:'#1976d2',fillOpacity:.12,interactive:false}).addTo(meGroup);
- L.circleMarker([pos[1],pos[0]],{radius:9,color:'#fff',weight:3,fillColor:'#d32f2f',fillOpacity:1,interactive:false}).addTo(meGroup);
- L.marker([pos[1],pos[0]],{icon:L.divIcon({className:'blabel me',html:'You',iconSize:[0,0],iconAnchor:[-12,8]}),interactive:false}).addTo(meGroup);
+ // update in place (no clear/re-create) so the map does not flicker on every GPS fix
+ const ll1=[pos[1],pos[0]];
+ if(!meObj||!meGroup.hasLayer(meObj.dot)){
+  meGroup.clearLayers();
+  meObj={
+   circ:L.circle(ll1,{radius:acc,color:'#1976d2',weight:1,fillColor:'#1976d2',fillOpacity:.12,interactive:false}).addTo(meGroup),
+   dot:L.circleMarker(ll1,{radius:9,color:'#fff',weight:3,fillColor:'#d32f2f',fillOpacity:1,interactive:false}).addTo(meGroup),
+   lbl:L.marker(ll1,{icon:L.divIcon({className:'blabel me',html:'You',iconSize:[0,0],iconAnchor:[-12,8]}),interactive:false}).addTo(meGroup)};
+ }else{
+  meObj.circ.setLatLng(ll1).setRadius(acc);meObj.dot.setLatLng(ll1);meObj.lbl.setLatLng(ll1);
+ }
+ const key=hit.map(f=>f.n).join('|')+'@'+ucSel.value;
+ if(key!==hiKey||!hiGroup.getLayers().length&&hit.length){
+  hiKey=key;hiGroup.clearLayers();
+  hit.forEach(f=>L.polygon(f.r.map(ll),{color:'#e65100',weight:4,fillColor:'#ffb300',fillOpacity:.45,interactive:false}).addTo(hiGroup));
+ }
 }
+let meObj=null,hiKey='';
 
 /* ---------- detection ---------- */
 let firstFix=true,lastShown=null,autoUC=false,autoNote='';
@@ -846,18 +858,19 @@ function show(pos,acc){
    h+=`<div class="card bad">Outside all beat boundaries.${best?`<br>Nearest in ${ucSel.value}: <b>${best.n}</b> (~${Math.round(bd)} m)`:''}</div>`}
  }
  const pt=u.pts.map(p=>({p,d:distM(x,y,p.x,p.y)})).sort((a,b)=>a.d-b.d)[0];
- if(pt)h+=`<div class="card"><div class="lbl">Nearest attendance point</div><b>${pt.p.n}</b> (LR ${(pt.p.lr||'-').replace(/^LR\s*/,'')}) – ${Math.round(pt.d)} m</div>`;
- $('res').innerHTML=autoNote+h;
+ if(pt)h+=`<div class="card"><div class="lbl">Nearest attendance point</div><b>${pt.p.n}</b> (LR ${(pt.p.lr||'-').replace(/^LR\s*/,'')}) – ${Math.round(pt.d/10)*10} m</div>`;
+ const full=autoNote+h;
+ if(full!==lastHTML){const r=$('res'),first=!lastHTML;r.innerHTML=full;lastHTML=full;if(first){r.classList.add('fresh');setTimeout(()=>r.classList.remove('fresh'),400)}}
  $('acc').textContent=`GPS accuracy ±${Math.round(acc)} m · ${y.toFixed(6)}, ${x.toFixed(6)}`;
  drawMe(pos,acc,sb);
  if(firstFix){firstFix=false;fitMeAndUC();if(sb[0]){const c=sbLayers.find(s=>s.f===sb[0]);if(c)c.p.openPopup(centroid(sb[0]))}}
 }
-let wid=null,lastFix=null;
+let wid=null,lastFix=null,lastHTML='';
 function start(){
  if(!navigator.geolocation){$('res').innerHTML='<div class="card bad">GPS not supported</div>';return}
  $('res').innerHTML='<div class="card"><span class="spin"></span> Finding your location…</div>';
  if(wid!=null)navigator.geolocation.clearWatch(wid);
- firstFix=true;autoUC=true;autoNote='';
+ firstFix=true;autoUC=true;autoNote='';lastHTML='';
  wid=navigator.geolocation.watchPosition(p=>{lastFix=[[p.coords.longitude,p.coords.latitude],p.coords.accuracy];show(...lastFix)},
   e=>$('res').innerHTML='<div class="card bad">Location error: '+e.message+'<br>Turn on GPS and allow location for this page.</div>',
   {enableHighAccuracy:true,maximumAge:3000,timeout:20000});
