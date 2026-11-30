@@ -20,6 +20,14 @@ select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1
 .tools{display:flex;gap:6px;margin:8px 0}
 .tools button{margin:0;padding:10px 4px;font-size:14px;background:#fff;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700}
 .tools button.on{background:#0b6b3a;color:#fff}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
+button{touch-action:manipulation;transition:transform .08s}button:active{transform:scale(.97)}
+header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-inset-top))}
+.wrap{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.card{animation:fi .25s ease}@keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card.auto{background:#e6f4ec;border:1px solid #0b6b3a}.card.auto.warn{background:#fff4e0;border-color:#e65100}
+.spin{display:inline-block;width:14px;height:14px;border:3px solid #0b6b3a55;border-top-color:#0b6b3a;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
 .sm{font-size:13px;color:#567}
 #ucBtn{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#fff;color:#12301f;border:2px solid #12301f;font-weight:700}
 #ucBtn .chev{font-size:12px;color:#0b6b3a;font-weight:700;white-space:nowrap;margin-left:8px}
@@ -48,7 +56,8 @@ select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1
   <input id="pQ" type="search" placeholder="Search UC (e.g. 34 or Qazian)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
  <div id="pList"></div>
 </div>
-<button id="go">📍 Detect my beat</button>
+<button id="go">📍 Re-detect my location</button>
+<button id="inst" type="button" hidden style="background:#fff;color:#0b6b3a;border:2px solid #0b6b3a;font-weight:700">⬇ Install app on home screen</button>
 <div id="res"></div>
 <div class="tools">
  <button id="bStreet" class="on">Street</button>
@@ -135,9 +144,28 @@ function drawMe(pos,acc,hit){
 }
 
 /* ---------- detection ---------- */
-let firstFix=true,lastShown=null;
+let firstFix=true,lastShown=null,autoUC=false,autoNote='';
+// find the UC containing the point, else the nearest UC (by distance to its sanitation beats)
+function pickUC(x,y){
+ for(const k in DATA.ucs){if(find(DATA.ucs[k].sb,x,y).length)return{uc:k,inside:true,d:0}}
+ let best=null,bd=1e9;
+ for(const k in DATA.ucs)for(const f of DATA.ucs[k].sb){const d=ringDist(x,y,f.r);if(d<bd){bd=d;best=k}}
+ return best?{uc:best,inside:false,d:bd}:null;
+}
 function show(pos,acc){
  mePos=pos;
+ if(autoUC){
+  autoUC=false;
+  const r=pickUC(pos[0],pos[1]);
+  if(r){
+   const changed=r.uc!==ucSel.value;
+   if(changed){ucSel.value=r.uc;localStorage.setItem('uc',r.uc);setBtn();drawUC();meGroup.clearLayers();hiGroup.clearLayers()}
+   const nm=r.uc.replace(/, Gujjar Khan$/,'');
+   autoNote=r.inside?`<div class="card auto">📡 Auto-detected: <b>${nm}</b>${changed?'':' (same as selected)'}</div>`
+     :`<div class="card auto warn">📡 You are outside all UCs. Showing nearest: <b>${nm}</b> (~${Math.round(r.d)} m away)</div>`;
+   if(navigator.vibrate)navigator.vibrate(60);
+  }
+ }
  const u=DATA.ucs[ucSel.value],[x,y]=pos;
  const sb=find(u.sb,x,y),lr=find(u.lr,x,y);
  let h='';
@@ -153,7 +181,7 @@ function show(pos,acc){
  }
  const pt=u.pts.map(p=>({p,d:distM(x,y,p.x,p.y)})).sort((a,b)=>a.d-b.d)[0];
  if(pt)h+=`<div class="card"><div class="lbl">Nearest attendance point</div><b>${pt.p.n}</b> (LR ${(pt.p.lr||'-').replace(/^LR\s*/,'')}) – ${Math.round(pt.d)} m</div>`;
- $('res').innerHTML=h;
+ $('res').innerHTML=autoNote+h;
  $('acc').textContent=`GPS accuracy ±${Math.round(acc)} m · ${y.toFixed(6)}, ${x.toFixed(6)}`;
  drawMe(pos,acc,sb);
  if(firstFix){firstFix=false;fitMeAndUC();if(sb[0]){const c=sbLayers.find(s=>s.f===sb[0]);if(c)c.p.openPopup(centroid(sb[0]))}}
@@ -161,15 +189,15 @@ function show(pos,acc){
 let wid=null,lastFix=null;
 function start(){
  if(!navigator.geolocation){$('res').innerHTML='<div class="card bad">GPS not supported</div>';return}
- $('res').innerHTML='<div class="card">Getting GPS…</div>';
+ $('res').innerHTML='<div class="card"><span class="spin"></span> Finding your location…</div>';
  if(wid!=null)navigator.geolocation.clearWatch(wid);
- firstFix=true;
+ firstFix=true;autoUC=true;autoNote='';
  wid=navigator.geolocation.watchPosition(p=>{lastFix=[[p.coords.longitude,p.coords.latitude],p.coords.accuracy];show(...lastFix)},
   e=>$('res').innerHTML='<div class="card bad">Location error: '+e.message+'<br>Turn on GPS and allow location for this page.</div>',
   {enableHighAccuracy:true,maximumAge:3000,timeout:20000});
 }
 $('go').onclick=start;
-ucSel.onchange=()=>{localStorage.setItem('uc',ucSel.value);drawUC();meGroup.clearLayers();hiGroup.clearLayers();fitUC();if(lastFix){firstFix=false;show(...lastFix)}};
+ucSel.onchange=()=>{autoNote='';localStorage.setItem('uc',ucSel.value);drawUC();meGroup.clearLayers();hiGroup.clearLayers();fitUC();if(lastFix){firstFix=false;show(...lastFix)}};
 
 /* ---------- searchable UC picker ---------- */
 const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -192,6 +220,13 @@ $('pList').onclick=e=>{const b=e.target.closest('.pi');if(!b)return;ucSel.value=
 addEventListener('popstate',()=>closePicker(false));
 setBtn();
 drawUC();fitUC();
+// install button
+let dip=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('inst').hidden=false});
+$('inst').onclick=async()=>{if(dip){dip.prompt();await dip.userChoice;dip=null}$('inst').hidden=true};
+addEventListener('appinstalled',()=>{$('inst').hidden=true});
+// auto-detect location and UC as soon as the app opens
+start();
 setTimeout(()=>{map.invalidateSize();fitUC()},300);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 </script></body></html>
