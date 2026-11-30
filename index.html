@@ -682,6 +682,18 @@ select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1
 .tools button{margin:0;padding:10px 4px;font-size:14px;background:#fff;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700}
 .tools button.on{background:#0b6b3a;color:#fff}
 .sm{font-size:13px;color:#567}
+#ucBtn{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#fff;color:#12301f;border:2px solid #12301f;font-weight:700}
+#ucBtn .chev{font-size:12px;color:#0b6b3a;font-weight:700;white-space:nowrap;margin-left:8px}
+#picker{position:fixed;inset:0;background:#f3f5f4;z-index:10000;display:flex;flex-direction:column}
+#picker[hidden]{display:none}
+.ph{display:flex;gap:8px;padding:10px;background:#0b6b3a;align-items:center}
+.ph button{width:48px;margin:0;padding:10px 0;font-size:20px;background:#fff;color:#0b6b3a;flex:none}
+.ph input{flex:1;min-width:0;font-size:18px;padding:12px;border-radius:10px;border:0;margin:0}
+#pList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 10px 30px}
+.pi{display:block;width:100%;text-align:left;background:#fff;color:#12301f;border:1px solid #cfd8d2;border-radius:10px;padding:14px;margin:0 0 8px;font-size:17px;font-weight:600}
+.pi.sel{border:2px solid #0b6b3a;background:#e6f4ec}
+.pi small{display:block;color:#567;font-weight:400;font-size:13px;margin-top:2px}
+.pn{padding:20px;text-align:center;color:#567}
 .blabel{background:none;border:none;box-shadow:none;font-weight:800;font-size:13px;color:#073;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;padding:0}
 .blabel:before{display:none}
 .blabel.me{color:#c62828;font-size:15px}
@@ -690,7 +702,13 @@ select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1
 </style></head><body>
 <header>FMO Beat Finder – Tehsil Gujjar Khan</header>
 <div class="wrap">
-<select id="uc"></select>
+<select id="uc" style="display:none"></select>
+<button id="ucBtn" type="button" aria-haspopup="dialog"><span id="ucTxt"></span><span class="chev">▾ Tap to change</span></button>
+<div id="picker" hidden>
+ <div class="ph"><button id="pClose" type="button" aria-label="Close">✕</button>
+  <input id="pQ" type="search" placeholder="Search UC (e.g. 34 or Qazian)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+ <div id="pList"></div>
+</div>
 <button id="go">📍 Detect my beat</button>
 <div id="res"></div>
 <div class="tools">
@@ -819,6 +837,26 @@ function start(){
 $('go').onclick=start;
 ucSel.onchange=()=>{localStorage.setItem('uc',ucSel.value);drawUC();meGroup.clearLayers();hiGroup.clearLayers();fitUC();if(lastFix){firstFix=false;show(...lastFix)}};
 
+/* ---------- searchable UC picker ---------- */
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const ucNames=[...ucSel.options].map(o=>o.value);
+function ucLabel(n){const m=n.split(',').map(s=>s.trim());return[m[0],m.slice(1).join(', ')]}
+function setBtn(){$('ucTxt').textContent=ucSel.value.replace(/, Gujjar Khan$/,'')}
+function renderList(q){
+ const t=norm(q).split(' ').filter(Boolean);
+ const items=ucNames.filter(n=>{const h=norm(n);return t.every(w=>h.includes(w))});
+ $('pList').innerHTML=items.length?items.map(n=>{const[a,b]=ucLabel(n);return `<button type="button" class="pi${n===ucSel.value?' sel':''}" data-v="${n.replace(/"/g,'&quot;')}">${a}<small>${b.replace(/, Gujjar Khan$/,'')}</small></button>`}).join(''):'<div class="pn">No UC found</div>';
+}
+function openPicker(){$('picker').hidden=false;$('pQ').value='';renderList('');history.pushState({p:1},'');setTimeout(()=>$('pQ').focus(),50);
+ const s=$('pList').querySelector('.sel');if(s)s.scrollIntoView({block:'center'})}
+function closePicker(back){if($('picker').hidden)return;$('picker').hidden=true;$('pQ').blur();if(back&&history.state&&history.state.p)history.back()}
+$('ucBtn').onclick=openPicker;
+$('pClose').onclick=()=>closePicker(true);
+$('pQ').oninput=e=>renderList(e.target.value);
+$('pQ').onkeydown=e=>{if(e.key==='Enter'){const f=$('pList').querySelector('.pi');if(f)f.click();e.preventDefault()}};
+$('pList').onclick=e=>{const b=e.target.closest('.pi');if(!b)return;ucSel.value=b.dataset.v;setBtn();ucSel.onchange();closePicker(true)};
+addEventListener('popstate',()=>closePicker(false));
+setBtn();
 drawUC();fitUC();
 setTimeout(()=>{map.invalidateSize();fitUC()},300);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
