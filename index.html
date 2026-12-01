@@ -718,7 +718,6 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
  <div id="pList"></div>
 </div>
 <button id="go">📍 Re-detect my location</button>
-<button id="inst" type="button" hidden style="background:#fff;color:#0b6b3a;border:2px solid #0b6b3a;font-weight:700">⬇ Install app on home screen</button>
 <div id="res"></div>
 <div class="tools">
  <button id="bStreet" class="on">Street</button>
@@ -899,11 +898,6 @@ $('pList').onclick=e=>{const b=e.target.closest('.pi');if(!b)return;ucSel.value=
 addEventListener('popstate',()=>closePicker(false));
 setBtn();
 drawUC();fitUC();
-// install button
-let dip=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('inst').hidden=false});
-$('inst').onclick=async()=>{if(dip){dip.prompt();await dip.userChoice;dip=null}$('inst').hidden=true};
-addEventListener('appinstalled',()=>{$('inst').hidden=true});
 // auto-detect location and UC as soon as the app opens
 start();
 setTimeout(()=>{map.invalidateSize();fitUC()},300);
