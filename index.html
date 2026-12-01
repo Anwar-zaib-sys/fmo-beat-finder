@@ -4,6 +4,17 @@
 <meta name="theme-color" content="#0b6b3a">
 <link rel="manifest" href="manifest.json">
 <title>FMO Beat Finder – Gujjar Khan</title>
+<style>#inst,#installBtn,[id*="install" i]{display:none!important}</style>
+<script>
+// Immediately hide any "Install app" button, now or if one is ever added later
+(function(){
+ function hide(){document.querySelectorAll('button,a,div').forEach(function(e){
+  if(e.children.length===0&&/install app/i.test(e.textContent||'')){var t=e.closest('button')||e;t.style.display='none';t.hidden=true}});}
+ hide();
+ new MutationObserver(hide).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault()});
+})();
+</script>
 <style>/* required styles */
 
 .leaflet-pane,
