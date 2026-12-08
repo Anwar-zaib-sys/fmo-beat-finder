@@ -714,10 +714,29 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
 .pi small{display:block;color:#567;font-weight:400;font-size:13px;margin-top:2px}
 .pn{padding:20px;text-align:center;color:#567}
 .blabel{background:none;border:none;box-shadow:none;font-weight:800;font-size:13px;color:#073;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;padding:0}
+.blabel.pend{color:#b71c1c}
 .blabel:before{display:none}
 .blabel.me{color:#c62828;font-size:15px}
 .legend{font-size:12px;color:#345;display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 10px}
 .legend i{display:inline-block;width:14px;height:10px;vertical-align:middle;margin-right:4px;border:2px solid}
+.pill{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;vertical-align:middle;margin-left:6px;letter-spacing:.3px}
+.pill.p{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a}
+.pill.d{background:#e6f4ec;color:#0b6b3a;border:1px solid #81c784}
+.wk-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.wk-fmo{font-size:13px;color:#12301f;font-weight:700}
+.wk-sw{display:inline-block;width:auto;margin:0;padding:4px 10px;font-size:12px;border-radius:99px;background:#e6f4ec;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700}
+.pbar{height:10px;background:#ffcdd2;border-radius:99px;overflow:hidden;margin:6px 0}
+.pbar>div{height:100%;background:#0b6b3a;transition:width .25s}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{width:auto;margin:0;padding:6px 10px;font-size:13px;font-weight:700;border-radius:8px;background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a}
+.chip:active{background:#ffcdd2}
+.ftools{display:flex;gap:6px;margin:0 0 8px}
+.ftools button{margin:0;padding:8px 4px;font-size:13px;background:#fff;color:#345;border:1px solid #b8c7be;font-weight:700}
+.ftools button.on{background:#12301f;color:#fff;border-color:#12301f}
+.ftools button.on.fp{background:#c62828;border-color:#c62828}
+.ftools button.on.fd{background:#0b6b3a;border-color:#0b6b3a}
+.navbtn{display:inline-block;margin-top:6px;padding:6px 10px;background:#0b6b3a;color:#fff!important;text-decoration:none;border-radius:7px;font-weight:700;font-size:13px}
+.pi-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style></head><body>
 <header>FMO Beat Finder – Tehsil Gujjar Khan</header>
 <div class="wrap">
@@ -725,11 +744,12 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
 <button id="ucBtn" type="button" aria-haspopup="dialog"><span id="ucTxt"></span><span class="chev">▾ Tap to change</span></button>
 <div id="picker" hidden>
  <div class="ph"><button id="pClose" type="button" aria-label="Close">✕</button>
-  <input id="pQ" type="search" placeholder="Search UC (e.g. 34 or Qazian)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+  <input id="pQ" type="search" placeholder="Search UC or FMO name (e.g. 34, Qazian, Gull)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
  <div id="pList"></div>
 </div>
 <button id="go">📍 Re-detect my location</button>
 <div id="res"></div>
+<div id="wk" class="card" hidden></div>
 <div class="tools">
  <button id="bStreet" class="on">Street</button>
  <button id="bSat">Satellite</button>
@@ -737,8 +757,13 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
  <button id="bUC">Full UC</button>
  <button id="bMe">Me</button>
 </div>
+<div id="fbar" class="ftools" hidden>
+ <button id="fAll" class="on">All</button>
+ <button id="fPend" class="fp">Pending</button>
+ <button id="fDone" class="fd">Done</button>
+</div>
 <div id="mapbox"><div id="map"></div></div>
-<div class="legend">
+<div class="legend" id="leg">
  <span><i style="border-color:#0b6b3a;background:#2e9e5f55"></i>Sanitation beats</span>
  <span><i style="border-color:#e65100;background:#ffb30099"></i>Your beat</span>
  <span><i style="border-color:#1565c0;border-style:dashed;background:none"></i>Loader rickshaw beats</span>
@@ -781,23 +806,97 @@ $('bSat').onclick=()=>setBase(sat,'bSat');
 $('bPlain').onclick=()=>setBase(null,'bPlain');
 
 let layerGroup=L.layerGroup().addTo(map),hiGroup=L.layerGroup().addTo(map),meGroup=L.layerGroup().addTo(map);
-let ucBounds=null,mePos=null,sbLayers=[];
+let ucBounds=null,mePos=null,sbLayers=[],STATUS=null,beatFilter='all',ucToFmo={};
+
+function isPending(uc,beat){
+ if(!STATUS||!STATUS.left)return null;
+ const arr=STATUS.left[uc];
+ return arr?arr.includes(beat):false;
+}
+function beatPopup(f,uc){
+ const st=isPending(uc,f.n);
+ const badge=st===true?' <span class="pill p">PENDING</span>':st===false?' <span class="pill d">DONE</span>':'';
+ const c=centroid(f);
+ const nav=`<br><a class="navbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c[0].toFixed(6)},${c[1].toFixed(6)}">🧭 Navigate in Google Maps</a>`;
+ return `<b>Beat ${f.n}</b>${badge}${f.a?'<br>Worker: '+f.a:''}${nav}`;
+}
+function setFilter(m){
+ beatFilter=m;
+ ['fAll','fPend','fDone'].forEach(id=>$(id).classList.remove('on'));
+ $(m==='all'?'fAll':m==='pend'?'fPend':'fDone').classList.add('on');
+ drawUC();
+}
+$('fAll').onclick=()=>setFilter('all');
+$('fPend').onclick=()=>setFilter('pend');
+$('fDone').onclick=()=>setFilter('done');
+
+function renderWeekly(){
+ const box=$('wk'),fb=$('fbar');
+ if(!STATUS){box.hidden=true;fb.hidden=true;return}
+ const uc=ucSel.value,u=DATA.ucs[uc];
+ const names=[...new Set(u.sb.map(f=>f.n))];
+ const pend=names.filter(n=>isPending(uc,n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const tot=names.length,left=pend.length,done=tot-left,pct=tot?Math.round(done*100/tot):100;
+ $('fAll').textContent=`All (${tot})`;
+ $('fPend').textContent=`Pending (${left})`;
+ $('fDone').textContent=`Done (${done})`;
+ fb.hidden=false;
+ const fmo=ucToFmo[uc];
+ let fmoHtml='';
+ if(fmo){
+  const others=fmo.ucs.filter(x=>x!==uc&&DATA.ucs[x]);
+  const sw=others.map(o=>{
+   const l=(STATUS.left[o]||[]).length;
+   return `<button type="button" class="wk-sw" data-uc="${o.replace(/"/g,'&quot;')}">Switch: ${o.split(',')[0]} (${l} left)</button>`;
+  }).join(' ');
+  fmoHtml=`<div class="wk-top"><span class="wk-fmo">FMO: ${fmo.name}</span>${sw}</div>`;
+ }
+ const meta=[STATUS.week,STATUS.updated?'Updated '+STATUS.updated:''].filter(Boolean).join(' · ');
+ const chips=left
+  ?`<div class="sm" style="margin-top:6px">Tap a pending beat to locate &amp; navigate:</div><div class="chips">${pend.map(b=>`<button type="button" class="chip" data-b="${b}">${b}</button>`).join('')}</div>`
+  :`<div class="ok" style="margin-top:6px">🎉 All beats in this UC are covered this week!</div>`;
+ box.innerHTML=`<div class="lbl">Weekly Coverage${meta?' · '+meta:''}</div>${fmoHtml}<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700"><span class="ok">${done} / ${tot} Done (${pct}%)</span><span class="${left?'bad':'ok'}">${left} Pending</span></div><div class="pbar"><div style="width:${pct}%"></div></div>${chips}`;
+ box.hidden=false;
+}
+$('wk').onclick=e=>{
+ const sw=e.target.closest('.wk-sw');
+ if(sw){ucSel.value=sw.dataset.uc;setBtn();ucSel.onchange();return}
+ const ch=e.target.closest('.chip');
+ if(ch){
+  const item=sbLayers.find(s=>s.f.n===ch.dataset.b);
+  if(item){
+   map.fitBounds(item.p.getBounds(),{padding:[40,40],maxZoom:17});
+   item.p.openPopup(centroid(item.f));
+   $('mapbox').scrollIntoView({behavior:'smooth',block:'center'});
+  }else if(beatFilter==='done'){
+   setFilter('pend');
+   const it2=sbLayers.find(s=>s.f.n===ch.dataset.b);
+   if(it2){map.fitBounds(it2.p.getBounds(),{padding:[40,40],maxZoom:17});it2.p.openPopup(centroid(it2.f));$('mapbox').scrollIntoView({behavior:'smooth',block:'center'})}
+  }
+ }
+};
 
 function drawUC(){
  layerGroup.clearLayers();hiGroup.clearLayers();sbLayers=[];
- const u=DATA.ucs[ucSel.value];
+ const uc=ucSel.value,u=DATA.ucs[uc];
  // LR beats first (underneath), dashed blue
  u.lr.forEach(f=>{
-  const p=L.polygon(f.r.map(ll),{color:'#1565c0',weight:2,dashArray:'8 6',fill:false,interactive:false}).addTo(layerGroup);
+  L.polygon(f.r.map(ll),{color:'#1565c0',weight:2,dashArray:'8 6',fill:false,interactive:false}).addTo(layerGroup);
  });
  // sanitation beats
  let b=null;
  u.sb.forEach(f=>{
-  const p=L.polygon(f.r.map(ll),{color:'#0b6b3a',weight:2,fillColor:'#2e9e5f',fillOpacity:.22}).addTo(layerGroup);
-  p.bindPopup(`<b>Beat ${f.n}</b>${f.a?'<br>Worker: '+f.a:''}`);
-  L.marker(centroid(f),{icon:L.divIcon({className:'blabel',html:f.n,iconSize:[0,0]}),interactive:false}).addTo(layerGroup);
-  sbLayers.push({f,p});
+  const st=isPending(uc,f.n);
+  const p=L.polygon(f.r.map(ll),st===true
+   ?{color:'#c62828',weight:2,fillColor:'#ef5350',fillOpacity:.32}
+   :{color:'#0b6b3a',weight:2,fillColor:'#2e9e5f',fillOpacity:.22});
   b=b?b.extend(p.getBounds()):p.getBounds();
+  if(beatFilter==='pend'&&st!==true)return;
+  if(beatFilter==='done'&&st===true)return;
+  p.addTo(layerGroup);
+  p.bindPopup(beatPopup(f,uc));
+  L.marker(centroid(f),{icon:L.divIcon({className:'blabel'+(st===true?' pend':''),html:f.n,iconSize:[0,0]}),interactive:false}).addTo(layerGroup);
+  sbLayers.push({f,p});
  });
  // LR labels at their own centre
  u.lr.forEach(f=>{L.marker(centroid(f),{icon:L.divIcon({className:'blabel',html:'<span style="color:#1565c0">'+f.n+'</span>',iconSize:[0,0]}),interactive:false}).addTo(layerGroup)});
@@ -805,6 +904,7 @@ function drawUC(){
  u.pts.forEach(p=>L.circleMarker([p.y,p.x],{radius:5,color:'#fff',weight:1.5,fillColor:'#6a1b9a',fillOpacity:1}).bindPopup('<b>'+p.n+'</b><br>Attendance point'+(p.lr?' (LR '+p.lr+')':'')).addTo(layerGroup));
  // UC bounds come from sanitation beats only (ignores stray outlier shapes)
  ucBounds=b||L.latLngBounds(u.lr.flatMap(f=>f.r.flat(2).map(([x,y])=>[y,x])));
+ renderWeekly();
 }
 function fitUC(){if(ucBounds)map.fitBounds(ucBounds,{padding:[15,15]})}
 function fitMeAndUC(){if(!mePos)return fitUC();const b=L.latLngBounds(ucBounds.getSouthWest(),ucBounds.getNorthEast());b.extend([mePos[1],mePos[0]]);map.fitBounds(b,{padding:[25,25]})}
@@ -859,7 +959,8 @@ function show(pos,acc){
  let h='';
  if(sb.length||lr.length){
   h+=`<div class="card ok">✔ You are inside ${ucSel.value}</div>`;
-  h+=`<div class="row"><div class="card"><div class="lbl">Sanitation beat</div><div class="big">${sb.map(f=>f.n).join(' / ')||'—'}</div>${sb.map(f=>f.a?`<div class="sm">${f.a}</div>`:'').join('')}</div>`;
+  const sbBadges=sb.map(f=>{const st=isPending(ucSel.value,f.n);return st===true?'<span class="pill p">PENDING</span>':st===false?'<span class="pill d">DONE</span>':''}).join('');
+  h+=`<div class="row"><div class="card"><div class="lbl">Sanitation beat</div><div class="big">${sb.map(f=>f.n).join(' / ')||'—'}${sbBadges}</div>${sb.map(f=>f.a?`<div class="sm">${f.a}</div>`:'').join('')}</div>`;
   h+=`<div class="card"><div class="lbl">Loader rickshaw</div><div class="big">${lr.map(f=>f.n).join(' / ')||'—'}</div></div></div>`;
  }else{
   let found=null;for(const k in DATA.ucs){const o=DATA.ucs[k];const s=find(o.sb,x,y);if(s.length){found=[k,s,find(o.lr,x,y)];break}}
@@ -895,8 +996,17 @@ function ucLabel(n){const m=n.split(',').map(s=>s.trim());return[m[0],m.slice(1)
 function setBtn(){$('ucTxt').textContent=ucSel.value.replace(/, Gujjar Khan$/,'')}
 function renderList(q){
  const t=norm(q).split(' ').filter(Boolean);
- const items=ucNames.filter(n=>{const h=norm(n);return t.every(w=>h.includes(w))});
- $('pList').innerHTML=items.length?items.map(n=>{const[a,b]=ucLabel(n);return `<button type="button" class="pi${n===ucSel.value?' sel':''}" data-v="${n.replace(/"/g,'&quot;')}">${a}<small>${b.replace(/, Gujjar Khan$/,'')}</small></button>`}).join(''):'<div class="pn">No UC found</div>';
+ const items=ucNames.filter(n=>{const fm=ucToFmo[n]?ucToFmo[n].name:'';const h=norm(n+' '+fm);return t.every(w=>h.includes(w))});
+ $('pList').innerHTML=items.length?items.map(n=>{
+  const[a,b]=ucLabel(n),fm=ucToFmo[n];
+  let badge='';
+  if(STATUS&&STATUS.left&&DATA.ucs[n]&&DATA.ucs[n].sb.length){
+   const l=(STATUS.left[n]||[]).length;
+   badge=l?`<span class="pill p">${l} left</span>`:`<span class="pill d">All done</span>`;
+  }
+  const sub=[b.replace(/, Gujjar Khan$/,''),fm?'FMO: '+fm.name:''].filter(Boolean).join(' · ');
+  return `<button type="button" class="pi${n===ucSel.value?' sel':''}" data-v="${n.replace(/"/g,'&quot;')}"><div class="pi-row"><span>${a}</span>${badge}</div><small>${sub}</small></button>`;
+ }).join(''):'<div class="pn">No UC found</div>';
 }
 function openPicker(){$('picker').hidden=false;$('pQ').value='';renderList('');history.pushState({p:1},'');setTimeout(()=>$('pQ').focus(),50);
  const s=$('pList').querySelector('.sel');if(s)s.scrollIntoView({block:'center'})}
@@ -909,6 +1019,15 @@ $('pList').onclick=e=>{const b=e.target.closest('.pi');if(!b)return;ucSel.value=
 addEventListener('popstate',()=>closePicker(false));
 setBtn();
 drawUC();fitUC();
+// load weekly coverage status (status.json) if available
+fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{
+ if(!d||!d.left)return;
+ STATUS=d;ucToFmo={};
+ (d.fmos||[]).forEach(f=>(f.ucs||[]).forEach(u=>{ucToFmo[u]=f}));
+ $('leg').innerHTML='<span><i style="border-color:#c62828;background:#ef535066"></i>Pending</span><span><i style="border-color:#0b6b3a;background:#2e9e5f55"></i>Done</span><span><i style="border-color:#e65100;background:#ffb30099"></i>Your beat</span><span><i style="border-color:#1565c0;border-style:dashed;background:none"></i>LR beat</span><span style="color:#c62828">● You</span>';
+ drawUC();
+ if(lastFix){lastHTML='';show(...lastFix)}
+}).catch(()=>{});
 // auto-detect location and UC as soon as the app opens
 start();
 setTimeout(()=>{map.invalidateSize();fitUC()},300);

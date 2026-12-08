@@ -82,7 +82,14 @@ A phone app that tells you **which beat you are standing in**. Pick your Union C
 | `sw.js` | Lets the app open offline |
 | `template.html`, `build.py` | Used to rebuild `index.html` from the map data |
 
-### Update the beats
+### Update the weekly pending/done beats (Monday–Saturday)
+
+1. Drop your newly scraped `Left_Beats_...xlsx` report into `fmo-beat-finder`.
+2. Double-click `update_status.bat` (or run `python fmo-beat-finder/update_status.py`). This generates a 5 KB `status.json`.
+3. Upload **only `status.json`** to GitHub (**Add file → Upload files**, same name) and commit.
+4. FMOs automatically see the updated red (Pending) and green (Done) beats the next time they open the app online.
+
+### Update the beats (only when map boundaries change)
 
 1. Put the new `operational-beats-gujjar-khan.geojson` in the folder **above** `fmo-beat-finder`.
 2. Run `python fmo-beat-finder/build.py`. This makes a new `index.html`.
