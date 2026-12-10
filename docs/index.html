@@ -737,15 +737,35 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
 .ftools button.on.fd{background:#0b6b3a;border-color:#0b6b3a}
 .navbtn{display:inline-block;margin-top:6px;padding:6px 10px;background:#0b6b3a;color:#fff!important;text-decoration:none;border-radius:7px;font-weight:700;font-size:13px}
 .pi-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#fmoBtn{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#fff;color:#0b6b3a;border:2px solid #0b6b3a;font-weight:700}
+#fmoBtn[hidden]{display:none}
+#fmoBtn .chev{font-size:12px;color:#b71c1c;font-weight:800;white-space:nowrap;margin-left:8px}
+#fmoPanel{position:fixed;inset:0;background:#f3f5f4;z-index:10001;display:flex;flex-direction:column}
+#fmoPanel[hidden]{display:none}
+.fmo-meta{padding:8px 12px;background:#e6f4ec;border-bottom:1px solid #cfd8d2;font-size:13px;color:#12301f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.fmo-sort{width:auto;margin:0;padding:5px 10px;font-size:12px;border-radius:99px;background:#fff;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700}
+#fmoList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 30px}
+.fc{background:#fff;border:1px solid #cfd8d2;border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 4px #0001}
+.fc-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px;font-weight:800;color:#12301f}
+.fc-uc{margin-top:8px;padding-top:8px;border-top:1px solid #e6ece8}
+.fc-uch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#234}
+.fc-map{width:auto;margin:0;padding:4px 9px;font-size:12px;border-radius:8px;background:#e6f4ec;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700;white-space:nowrap}
 </style></head><body>
 <header>FMO Beat Finder – Tehsil Gujjar Khan</header>
 <div class="wrap">
 <select id="uc" style="display:none"></select>
 <button id="ucBtn" type="button" aria-haspopup="dialog"><span id="ucTxt"></span><span class="chev">▾ Tap to change</span></button>
+<button id="fmoBtn" type="button" aria-haspopup="dialog" hidden><span>👥 Pending Beats by FMO</span><span class="chev" id="fmoBtnMeta"></span></button>
 <div id="picker" hidden>
  <div class="ph"><button id="pClose" type="button" aria-label="Close">✕</button>
   <input id="pQ" type="search" placeholder="Search UC or FMO name (e.g. 34, Qazian, Gull)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
  <div id="pList"></div>
+</div>
+<div id="fmoPanel" hidden>
+ <div class="ph"><button id="fmoClose" type="button" aria-label="Close">✕</button>
+  <input id="fmoQ" type="search" placeholder="Search FMO name or UC..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+ <div class="fmo-meta"><span id="fmoSummary"></span><button id="fmoSort" type="button" class="fmo-sort">Sort: Most left</button></div>
+ <div id="fmoList"></div>
 </div>
 <button id="go">📍 Re-detect my location</button>
 <div id="res"></div>
@@ -1016,7 +1036,68 @@ $('pClose').onclick=()=>closePicker(true);
 $('pQ').oninput=e=>renderList(e.target.value);
 $('pQ').onkeydown=e=>{if(e.key==='Enter'){const f=$('pList').querySelector('.pi');if(f)f.click();e.preventDefault()}};
 $('pList').onclick=e=>{const b=e.target.closest('.pi');if(!b)return;ucSel.value=b.dataset.v;setBtn();ucSel.onchange();closePicker(true)};
-addEventListener('popstate',()=>closePicker(false));
+addEventListener('popstate',()=>{closePicker(false);closeFmo(false)});
+
+/* ---------- FMO pending beats overview ---------- */
+let fmoSortMode='left';
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderFmoList(q){
+ if(!STATUS||!STATUS.fmos){$('fmoList').innerHTML='<div class="pn">No FMO data loaded</div>';return}
+ const t=norm(q||'').split(' ').filter(Boolean);
+ let items=STATUS.fmos.filter(f=>{
+  const h=norm(f.name+' '+(f.ucs||[]).join(' '));
+  return t.every(w=>h.includes(w));
+ });
+ items.sort((a,b)=>fmoSortMode==='left'
+  ?(b.left-a.left)||a.name.localeCompare(b.name)
+  :a.name.localeCompare(b.name));
+ const totLeft=items.reduce((s,f)=>s+(f.left||0),0);
+ const meta=[STATUS.week,STATUS.updated?'Updated '+STATUS.updated:''].filter(Boolean).join(' · ');
+ $('fmoSummary').innerHTML=`<b>${items.length} FMOs</b> · <span class="${totLeft?'bad':'ok'}">${totLeft} beats left</span>${meta?'<br><span class="sm">'+esc(meta)+'</span>':''}`;
+ $('fmoList').innerHTML=items.length?items.map(f=>{
+  const pct=f.total?Math.round((f.done||0)*100/f.total):100;
+  const badge=f.left?`<span class="pill p">${f.left} left</span>`:`<span class="pill d">All done</span>`;
+  const ucBlocks=(f.ucs||[]).map(uc=>{
+   const beats=(STATUS.left&&STATUS.left[uc])||[];
+   const shortUc=uc.replace(/, Gujjar Khan$/,'');
+   const hasMap=!!DATA.ucs[uc];
+   const mapBtn=hasMap?`<button type="button" class="fc-map" data-uc="${esc(uc)}">View Map</button>`:'';
+   const chips=beats.length
+    ?`<div class="chips">${beats.map(b=>`<button type="button" class="chip" data-uc="${esc(uc)}" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>`
+    :`<div class="sm ok" style="margin-top:4px">✔ All beats done</div>`;
+   return `<div class="fc-uc"><div class="fc-uch"><span>${esc(shortUc)} <span class="${beats.length?'bad':'ok'}">(${beats.length} left)</span></span>${mapBtn}</div>${chips}</div>`;
+  }).join('');
+  return `<div class="fc"><div class="fc-h"><span>${esc(f.name)}</span>${badge}</div><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-top:4px"><span class="ok">${f.done||0} / ${f.total||0} Done (${pct}%)</span><span class="${f.left?'bad':'ok'}">${f.left||0} Pending</span></div><div class="pbar"><div style="width:${pct}%"></div></div>${ucBlocks}</div>`;
+ }).join(''):'<div class="pn">No FMO found</div>';
+}
+function openFmo(){$('fmoPanel').hidden=false;$('fmoQ').value='';renderFmoList('');history.pushState({fmo:1},'');setTimeout(()=>$('fmoQ').focus(),50)}
+function closeFmo(back){if($('fmoPanel').hidden)return;$('fmoPanel').hidden=true;$('fmoQ').blur();if(back&&history.state&&history.state.fmo)history.back()}
+$('fmoBtn').onclick=openFmo;
+$('fmoClose').onclick=()=>closeFmo(true);
+$('fmoQ').oninput=e=>renderFmoList(e.target.value);
+$('fmoSort').onclick=()=>{fmoSortMode=fmoSortMode==='left'?'name':'left';$('fmoSort').textContent=fmoSortMode==='left'?'Sort: Most left':'Sort: A–Z';renderFmoList($('fmoQ').value)};
+$('fmoList').onclick=e=>{
+ const ch=e.target.closest('.chip');
+ if(ch&&DATA.ucs[ch.dataset.uc]){
+  closeFmo(true);
+  ucSel.value=ch.dataset.uc;localStorage.setItem('uc',ucSel.value);setBtn();
+  if(beatFilter==='done')setFilter('all'); else drawUC();
+  const item=sbLayers.find(s=>s.f.n===ch.dataset.b);
+  if(item){
+   map.fitBounds(item.p.getBounds(),{padding:[40,40],maxZoom:17});
+   item.p.openPopup(centroid(item.f));
+   $('mapbox').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  return;
+ }
+ const mb=e.target.closest('.fc-map');
+ if(mb&&DATA.ucs[mb.dataset.uc]){
+  closeFmo(true);
+  ucSel.value=mb.dataset.uc;setBtn();ucSel.onchange();
+  $('mapbox').scrollIntoView({behavior:'smooth',block:'center'});
+ }
+};
+
 setBtn();
 drawUC();fitUC();
 // load weekly coverage status (status.json) if available
@@ -1024,6 +1105,11 @@ fetch('status.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null
  if(!d||!d.left)return;
  STATUS=d;ucToFmo={};
  (d.fmos||[]).forEach(f=>(f.ucs||[]).forEach(u=>{ucToFmo[u]=f}));
+ if(d.fmos&&d.fmos.length){
+  const totL=d.fmos.reduce((s,f)=>s+(f.left||0),0);
+  $('fmoBtnMeta').textContent=`${d.fmos.length} FMOs · ${totL} left ▸`;
+  $('fmoBtn').hidden=false;
+ }
  $('leg').innerHTML='<span><i style="border-color:#c62828;background:#ef535066"></i>Pending</span><span><i style="border-color:#0b6b3a;background:#2e9e5f55"></i>Done</span><span><i style="border-color:#e65100;background:#ffb30099"></i>Your beat</span><span><i style="border-color:#1565c0;border-style:dashed;background:none"></i>LR beat</span><span style="color:#c62828">● You</span>';
  drawUC();
  if(lastFix){lastHTML='';show(...lastFix)}
