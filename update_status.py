@@ -73,7 +73,10 @@ def extract_ucs(assigned_text, known_ucs):
 
 
 def main():
-    xlsx = find_excel(sys.argv[1] if len(sys.argv) > 1 else None)
+    args = sys.argv[1:]
+    delete_after = "--delete" in args
+    file_args = [a for a in args if a != "--delete"]
+    xlsx = find_excel(file_args[0] if file_args else None)
     known_ucs = load_known_ucs()
     wb = openpyxl.load_workbook(xlsx, data_only=True)
 
@@ -116,6 +119,8 @@ def main():
             if sname in fmo_map and uc not in fmo_map[sname]["ucs"]:
                 fmo_map[sname]["ucs"].append(uc)
 
+    wb.close()
+
     left_sorted = {uc: sorted(beats, key=nat_key) for uc, beats in sorted(left_by_uc.items())}
     out = {
         "week": week,
@@ -133,6 +138,14 @@ def main():
     print(f"Week: {week} | Updated: {updated}")
     print(f"FMOs: {len(fmos)} | UCs with pending beats: {len(left_sorted)} | Pending beats: {total_left}")
     print(f"Wrote: {out_path} ({os.path.getsize(out_path) // 1024} KB)")
+
+    if delete_after:
+        try:
+            os.remove(xlsx)
+            print(f"Deleted: {os.path.basename(xlsx)}")
+        except OSError as e:
+            print(f"Warning: Could not delete {os.path.basename(xlsx)} ({e})")
+            sys.exit(1)
 
 
 if __name__ == "__main__":
