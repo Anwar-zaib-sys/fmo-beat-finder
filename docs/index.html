@@ -1020,7 +1020,7 @@ addEventListener('popstate',()=>closePicker(false));
 setBtn();
 drawUC();fitUC();
 // load weekly coverage status (status.json) if available
-fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{
+fetch('status.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
  if(!d||!d.left)return;
  STATUS=d;ucToFmo={};
  (d.fmos||[]).forEach(f=>(f.ucs||[]).forEach(u=>{ucToFmo[u]=f}));

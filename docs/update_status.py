@@ -32,20 +32,31 @@ def load_known_ucs():
     for base in (ROOT, REPO):
         gj_path = os.path.join(base, "operational-beats-gujjar-khan.geojson")
         if os.path.isfile(gj_path):
-            break
-    else:
-        return []
-    gj = json.load(open(gj_path, encoding="utf8"))
-    ucs = sorted(
-        {
-            f["properties"]["area_name"].strip()
-            for f in gj["features"]
-            if f["properties"].get("layer") == "sanitation_beat"
-        },
-        key=len,
-        reverse=True,
-    )
-    return ucs
+            try:
+                with open(gj_path, encoding="utf8") as f:
+                    gj = json.load(f)
+                return sorted(
+                    {
+                        feat["properties"]["area_name"].strip()
+                        for feat in gj["features"]
+                        if feat["properties"].get("layer") == "sanitation_beat"
+                    },
+                    key=len,
+                    reverse=True,
+                )
+            except OSError:
+                pass
+    idx_path = os.path.join(HERE, "index.html")
+    if os.path.isfile(idx_path):
+        try:
+            with open(idx_path, encoding="utf8") as f:
+                m = re.search(r"const DATA=(\{.*?\});", f.read())
+            if m:
+                data = json.loads(m.group(1))
+                return sorted(data.get("ucs", {}).keys(), key=len, reverse=True)
+        except (OSError, ValueError):
+            pass
+    return []
 
 
 def nat_key(s):
