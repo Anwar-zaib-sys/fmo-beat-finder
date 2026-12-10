@@ -6,7 +6,8 @@ import sys
 import openpyxl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+REPO = os.path.dirname(HERE)
+ROOT = os.path.dirname(REPO)
 
 
 def find_excel(arg=None):
@@ -15,8 +16,10 @@ def find_excel(arg=None):
             return arg
         raise FileNotFoundError(f"Excel file not found: {arg}")
     candidates = (
-        glob.glob(os.path.join(HERE, "Left_Beats*.xlsx"))
+        glob.glob(os.path.join(REPO, "Left_Beats*.xlsx"))
+        + glob.glob(os.path.join(HERE, "Left_Beats*.xlsx"))
         + glob.glob(os.path.join(ROOT, "Left_Beats*.xlsx"))
+        + glob.glob(os.path.join(REPO, "*.xlsx"))
         + glob.glob(os.path.join(HERE, "*.xlsx"))
     )
     candidates = [c for c in candidates if not os.path.basename(c).startswith("~$")]
@@ -26,8 +29,11 @@ def find_excel(arg=None):
 
 
 def load_known_ucs():
-    gj_path = os.path.join(ROOT, "operational-beats-gujjar-khan.geojson")
-    if not os.path.isfile(gj_path):
+    for base in (ROOT, REPO):
+        gj_path = os.path.join(base, "operational-beats-gujjar-khan.geojson")
+        if os.path.isfile(gj_path):
+            break
+    else:
         return []
     gj = json.load(open(gj_path, encoding="utf8"))
     ucs = sorted(

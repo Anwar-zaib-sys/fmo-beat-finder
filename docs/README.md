@@ -84,16 +84,16 @@ A phone app that tells you **which beat you are standing in**. Pick your Union C
 
 ### Update the weekly pending/done beats (Monday–Saturday)
 
-1. Drop your newly scraped `Left_Beats_...xlsx` report into `fmo-beat-finder`.
-2. Double-click `update_status.bat` (or run `python fmo-beat-finder/update_status.py`). This generates a 5 KB `status.json`.
-3. Upload **only `status.json`** to GitHub (**Add file → Upload files**, same name) and commit.
+1. Drop your newly scraped `Left_Beats_...xlsx` report into `fmo-beat-finder` (next to `update_status.bat`).
+2. Double-click `update_status.bat`. This updates `docs/status.json` and deletes the Excel file immediately.
+3. Commit and push to GitHub.
 4. FMOs automatically see the updated red (Pending) and green (Done) beats the next time they open the app online.
 
 ### Update the beats (only when map boundaries change)
 
 1. Put the new `operational-beats-gujjar-khan.geojson` in the folder **above** `fmo-beat-finder`.
-2. Run `python fmo-beat-finder/build.py`. This makes a new `index.html`.
-3. Upload the new `index.html` to GitHub (**Add file → Upload files**, same name) and commit.
+2. Run `python fmo-beat-finder/docs/build.py`. This makes a new `docs/index.html`.
+3. Commit and push to GitHub.
 4. FMOs get the update the next time they open the app online.
 
 > Do **not** upload the original GeoJSON to a public repo. It contains CNIC numbers.
@@ -101,8 +101,8 @@ A phone app that tells you **which beat you are standing in**. Pick your Union C
 ### Publish with GitHub Pages
 
 1. Create a public repository, e.g. `fmo-beat-finder`.
-2. Upload `index.html`, `manifest.json`, `sw.js`, `icon.svg`, and `README.md`.
-3. Settings → Pages → Source: *Deploy from a branch* → `main` / `(root)` → Save.
+2. Push this repository (all site files live in `docs/`).
+3. Settings → Pages → Source: *Deploy from a branch* → `main` / `/docs` → Save.
 4. Share the link `https://<username>.github.io/fmo-beat-finder/` with the FMOs.
 
 ### Known limits

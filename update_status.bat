@@ -1,9 +1,9 @@
 @echo off
 cd /d "%~dp0"
 if "%~1"=="" (
-    python update_status.py --delete
+    python -B docs\update_status.py --delete
 ) else (
-    python update_status.py --delete "%~1"
+    python -B docs\update_status.py --delete "%~1"
 )
 if errorlevel 1 (
     echo.
@@ -12,5 +12,5 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo Done! Upload status.json to GitHub Pages.
+echo Done! Push to GitHub to update GitHub Pages.
 pause
