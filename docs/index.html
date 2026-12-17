@@ -679,7 +679,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 </style>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f3f5f4;color:#12301f}
-header{background:#0b6b3a;color:#fff;padding:12px 14px;font-weight:700}
+header{background:#0b6b3a;color:#fff;padding:12px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}#syncTime{font-size:11px;font-weight:600;text-align:right;line-height:1.25;white-space:nowrap}
 .wrap{padding:12px;max-width:760px;margin:auto}
 select,button{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid #9bb;margin-bottom:10px;background:#fff}
 #go{background:#0b6b3a;color:#fff;border:0;font-weight:700}
@@ -751,7 +751,7 @@ header{position:sticky;top:0;z-index:5;padding-top:calc(12px + env(safe-area-ins
 .fc-uch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#234}
 .fc-map{width:auto;margin:0;padding:4px 9px;font-size:12px;border-radius:8px;background:#e6f4ec;color:#0b6b3a;border:1px solid #0b6b3a;font-weight:700;white-space:nowrap}
 </style></head><body>
-<header>FMO Beat Finder – Tehsil Gujjar Khan</header>
+<header><span>FMO Beat Finder – Tehsil Gujjar Khan</span><span id="syncTime" title="Last updated"></span></header>
 <div class="wrap">
 <select id="uc" style="display:none"></select>
 <button id="ucBtn" type="button" aria-haspopup="dialog"><span id="ucTxt"></span><span class="chev">▾ Tap to change</span></button>
@@ -1103,7 +1103,7 @@ drawUC();fitUC();
 // load weekly coverage status (status.json) if available
 fetch('status.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
  if(!d||!d.left)return;
- STATUS=d;ucToFmo={};
+ STATUS=d;ucToFmo={};if(d.updated){const s=d.updated.split(', ');$('syncTime').innerHTML='Last updated<br>'+esc(s[0])+(s[1]?' · '+esc(s[1]):'')}
  (d.fmos||[]).forEach(f=>(f.ucs||[]).forEach(u=>{ucToFmo[u]=f}));
  if(d.fmos&&d.fmos.length){
   const totL=d.fmos.reduce((s,f)=>s+(f.left||0),0);
