@@ -1,169 +1,220 @@
+"""Build docs/status.json from the daily "Left Beats" Excel export.
+
+RULE: every beat listed in the Excel is PENDING. Every other beat in the
+project (docs/index.html map data) is DONE. The Excel is the single source of
+truth; nothing from previous runs is carried over except the FMO <-> UC roster.
+
+Excel format (one sheet, header row):  Sr# | FMO Name | UC Name | Beat Name
+
+Usage:  python update_status.py [--delete] [--allow-empty] [file.xlsx]
+"""
+import datetime
 import glob
 import json
 import os
 import re
 import sys
-import openpyxl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-ROOT = os.path.dirname(REPO)
+STATUS_PATH = os.path.join(HERE, "status.json")
+INDEX_PATH = os.path.join(HERE, "index.html")
 
 
-def find_excel(arg=None):
-    if arg:
-        if os.path.isfile(arg):
-            return arg
-        raise FileNotFoundError(f"Excel file not found: {arg}")
-    candidates = (
-        glob.glob(os.path.join(REPO, "Left_Beats*.xlsx"))
-        + glob.glob(os.path.join(HERE, "Left_Beats*.xlsx"))
-        + glob.glob(os.path.join(ROOT, "Left_Beats*.xlsx"))
-        + glob.glob(os.path.join(REPO, "*.xlsx"))
-        + glob.glob(os.path.join(HERE, "*.xlsx"))
-    )
-    candidates = [c for c in candidates if not os.path.basename(c).startswith("~$")]
-    if not candidates:
-        raise FileNotFoundError("No .xlsx report found. Pass the file path as an argument.")
-    return max(candidates, key=os.path.getmtime)
+class Fatal(Exception):
+    pass
 
 
-def load_known_ucs():
-    for base in (ROOT, REPO):
-        gj_path = os.path.join(base, "operational-beats-gujjar-khan.geojson")
-        if os.path.isfile(gj_path):
-            try:
-                with open(gj_path, encoding="utf8") as f:
-                    gj = json.load(f)
-                return sorted(
-                    {
-                        feat["properties"]["area_name"].strip()
-                        for feat in gj["features"]
-                        if feat["properties"].get("layer") == "sanitation_beat"
-                    },
-                    key=len,
-                    reverse=True,
-                )
-            except OSError:
-                pass
-    idx_path = os.path.join(HERE, "index.html")
-    if os.path.isfile(idx_path):
-        try:
-            with open(idx_path, encoding="utf8") as f:
-                m = re.search(r"const DATA=(\{.*?\});", f.read())
-            if m:
-                data = json.loads(m.group(1))
-                return sorted(data.get("ucs", {}).keys(), key=len, reverse=True)
-        except (OSError, ValueError):
-            pass
-    return []
+def norm(s):
+    return re.sub(r"\s+", " ", str(s if s is not None else "")).strip()
+
+
+def key(s):
+    return norm(s).lower().replace(" ,", ",")
 
 
 def nat_key(s):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
 
 
-def parse_meta(text):
-    text = str(text or "")
-    week = ""
-    updated = ""
-    m_w = re.search(r"(\d{1,2}\s+\w+\s+\d{4}\s+to\s+\d{1,2}\s+\w+\s+\d{4})", text, re.I)
-    if m_w:
-        week = m_w.group(1).strip()
-    m_u = re.search(r"Last updated:\s*([^|]+?)(?:\s+Excel|\s*\||$)", text, re.I)
-    if m_u:
-        updated = m_u.group(1).strip()
-    return week, updated
-
-
-def extract_ucs(assigned_text, known_ucs):
-    s = str(assigned_text or "")
-    if "·" in s:
-        s = s.split("·", 1)[1]
+def find_excel(arg):
+    if arg:
+        if os.path.isfile(arg):
+            return arg
+        raise Fatal(f"Excel file not found: {arg}")
     found = []
-    rem = s
-    for uc in known_ucs:
-        if uc in rem:
-            found.append(uc)
-            rem = rem.replace(uc, "")
-    return found
+    for base in (REPO, HERE):
+        found += glob.glob(os.path.join(base, "*.xlsx"))
+    found = [f for f in found if not os.path.basename(f).startswith("~$")]
+    if not found:
+        raise Fatal("No .xlsx file found in the project folder. Put the Left Beats Excel next to update_status.bat.")
+    pref = [f for f in found if os.path.basename(f).lower().startswith("left_beats")]
+    return max(pref or found, key=os.path.getmtime)
+
+
+def load_map_data():
+    """UC -> set of beat names, from the map data embedded in index.html."""
+    if not os.path.isfile(INDEX_PATH):
+        raise Fatal("docs/index.html not found - cannot know the full beat list.")
+    with open(INDEX_PATH, encoding="utf8") as f:
+        m = re.search(r"const DATA=(\{.*?\});", f.read())
+    if not m:
+        raise Fatal("Could not read beat data from docs/index.html.")
+    ucs = json.loads(m.group(1)).get("ucs", {})
+    return {uc: [b["n"] for b in v.get("sb", [])] for uc, v in ucs.items()}
+
+
+def load_previous():
+    if not os.path.isfile(STATUS_PATH):
+        return {}
+    try:
+        with open(STATUS_PATH, encoding="utf8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def read_rows(xlsx):
+    import openpyxl
+
+    try:
+        wb = openpyxl.load_workbook(xlsx, data_only=True, read_only=True)
+    except PermissionError:
+        raise Fatal("Cannot open the Excel file - close it in Excel and run again.")
+    except Exception as e:
+        raise Fatal(f"Cannot read Excel file ({e}).")
+    rows = []
+    try:
+        for ws in wb.worksheets:
+            col = None
+            for r in ws.iter_rows(values_only=True):
+                cells = [norm(c).lower() for c in r]
+                if col is None:
+                    # header detection (flexible about order / extra columns)
+                    try:
+                        col = (
+                            next(i for i, c in enumerate(cells) if c.startswith("fmo")),
+                            next(i for i, c in enumerate(cells) if c.startswith("uc")),
+                            next(i for i, c in enumerate(cells) if c.startswith("beat")),
+                        )
+                    except StopIteration:
+                        pass
+                    continue
+                fi, ui, bi = col
+                if max(col) >= len(r):
+                    continue
+                fmo, uc, beat = norm(r[fi]), norm(r[ui]), norm(r[bi])
+                if fmo and uc and beat:
+                    rows.append((fmo, uc, beat.upper()))
+    finally:
+        wb.close()
+    return rows
+
+
+def week_text(d):
+    mon = d - datetime.timedelta(days=d.weekday())
+    sun = mon + datetime.timedelta(days=6)
+    f = lambda x: f"{x.day:02d} {x.strftime('%b %Y')}"
+    return f"{f(mon)} to {f(sun)}"
 
 
 def main():
     args = sys.argv[1:]
     delete_after = "--delete" in args
-    file_args = [a for a in args if a != "--delete"]
-    xlsx = find_excel(file_args[0] if file_args else None)
-    known_ucs = load_known_ucs()
-    wb = openpyxl.load_workbook(xlsx, data_only=True)
+    allow_empty = "--allow-empty" in args
+    files = [a for a in args if not a.startswith("--")]
 
-    week, updated = "", ""
-    fmos = []
+    xlsx = find_excel(files[0] if files else None)
+    beats_by_uc = load_map_data()
+    uc_lookup = {key(u): u for u in beats_by_uc}
+    prev = load_previous()
+
+    rows = read_rows(xlsx)
+    if not rows and not allow_empty:
+        raise Fatal(
+            "No data rows found (expected columns: FMO Name, UC Name, Beat Name).\n"
+            "Nothing was changed. If every beat is really done, run with --allow-empty."
+        )
+
+    warnings = []
     left_by_uc = {}
+    uc_owner_xl = {}
+    for fmo, uc, beat in rows:
+        canon = uc_lookup.get(key(uc))
+        if not canon:
+            warnings.append(f"Unknown UC in Excel (kept as-is): '{uc}'")
+            canon = uc
+        elif beat not in beats_by_uc[canon]:
+            warnings.append(f"Beat {beat} not on map for {canon} (kept)")
+        left_by_uc.setdefault(canon, set()).add(beat)
+        uc_owner_xl[canon] = fmo
 
-    if "Summary" in wb.sheetnames:
-        ws = wb["Summary"]
-        week, updated = parse_meta(ws.cell(2, 1).value)
-        for row in ws.iter_rows(min_row=5, values_only=True):
-            sr, name, office, assigned, uc_cnt, total, done, left, act, sheet = (
-                list(row) + [None] * 10
-            )[:10]
-            if not name or str(name).upper().startswith("TOTAL"):
-                continue
-            name = str(name).strip()
-            ucs = extract_ucs(assigned, known_ucs)
-            fmos.append(
-                {
-                    "name": name,
-                    "ucs": ucs,
-                    "total": int(total or 0),
-                    "done": int(done or 0),
-                    "left": int(left or 0),
-                }
-            )
+    # FMO roster: previous assignments, overridden by whatever the Excel says
+    roster = {}
+    for f in prev.get("fmos", []):
+        roster[f["name"]] = [u for u in f.get("ucs", [])]
+    for uc, fmo in uc_owner_xl.items():
+        for name, ucs in roster.items():
+            if name != fmo and uc in ucs:
+                ucs.remove(uc)
+        roster.setdefault(fmo, [])
+        if uc not in roster[fmo]:
+            roster[fmo].append(uc)
 
-    fmo_map = {f["name"]: f for f in fmos}
-    for sname in wb.sheetnames:
-        if sname == "Summary":
+    fmos = []
+    for name in sorted(roster, key=str.lower):
+        ucs = roster[name]
+        total = sum(len(set(beats_by_uc.get(u, []))) or len(left_by_uc.get(u, ())) for u in ucs)
+        left = sum(len(left_by_uc.get(u, ())) for u in ucs)
+        total = max(total, left)
+        if not ucs and not left:
             continue
-        ws = wb[sname]
-        for row in ws.iter_rows(min_row=5, values_only=True):
-            if len(row) < 3 or not row[1] or not row[2]:
-                continue
-            beat = str(row[1]).strip()
-            uc = str(row[2]).strip()
-            left_by_uc.setdefault(uc, set()).add(beat)
-            if sname in fmo_map and uc not in fmo_map[sname]["ucs"]:
-                fmo_map[sname]["ucs"].append(uc)
+        fmos.append({"name": name, "ucs": ucs, "total": total, "done": total - left, "left": left})
 
-    wb.close()
+    now = datetime.datetime.now()
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", os.path.basename(xlsx))
+    try:
+        fdate = datetime.date(*map(int, m.groups())) if m else now.date()
+    except ValueError:
+        fdate = now.date()
+    updated = f"{now.day} {now.strftime('%b %Y')}, {now.strftime('%I:%M %p').lstrip('0')}"
 
-    left_sorted = {uc: sorted(beats, key=nat_key) for uc, beats in sorted(left_by_uc.items())}
     out = {
-        "week": week,
+        "week": week_text(fdate),
         "updated": updated,
         "source": os.path.basename(xlsx),
         "fmos": fmos,
-        "left": left_sorted,
+        "left": {uc: sorted(b, key=nat_key) for uc, b in sorted(left_by_uc.items())},
     }
-    out_path = os.path.join(HERE, "status.json")
-    with open(out_path, "w", encoding="utf8") as f:
+    tmp = STATUS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf8") as f:
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
+    os.replace(tmp, STATUS_PATH)
 
-    total_left = sum(len(v) for v in left_sorted.values())
-    print(f"Source: {os.path.basename(xlsx)}")
-    print(f"Week: {week} | Updated: {updated}")
-    print(f"FMOs: {len(fmos)} | UCs with pending beats: {len(left_sorted)} | Pending beats: {total_left}")
-    print(f"Wrote: {out_path} ({os.path.getsize(out_path) // 1024} KB)")
+    total_left = sum(len(v) for v in out["left"].values())
+    total_all = sum(len(set(v)) for v in beats_by_uc.values())
+    print(f"Source : {os.path.basename(xlsx)}  ({len(rows)} rows)")
+    print(f"Week   : {out['week']} | Updated: {updated}")
+    print(f"FMOs   : {len(fmos)} | UCs with pending: {len(out['left'])}")
+    print(f"Beats  : {total_left} PENDING (from Excel) | rest marked DONE")
+    for w in warnings:
+        print("WARNING:", w)
+    print(f"Wrote  : {STATUS_PATH}")
 
     if delete_after:
         try:
             os.remove(xlsx)
             print(f"Deleted: {os.path.basename(xlsx)}")
         except OSError as e:
-            print(f"Warning: Could not delete {os.path.basename(xlsx)} ({e})")
-            sys.exit(1)
+            print(f"Warning: could not delete {os.path.basename(xlsx)} ({e})")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Fatal as e:
+        print(f"\nERROR: {e}")
+        sys.exit(1)
+    except ImportError:
+        print("\nERROR: openpyxl is missing. Run:  python -m pip install openpyxl")
+        sys.exit(1)
